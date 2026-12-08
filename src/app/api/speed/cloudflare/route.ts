@@ -5,6 +5,7 @@ import { getSiteSettings } from "@/lib/settings";
 import {
   cloudflareDevelopmentMode,
   cloudflareEarlyHints,
+  cloudflareHttp3,
   cloudflarePolish,
   cloudflareRespectHeaders,
   cloudflareSetCacheRule,
@@ -12,6 +13,7 @@ import {
   cloudflareTieredCache,
 } from "@/lib/cloudflare";
 import { purgeCloudflare } from "@/lib/cloudflarePurge";
+import { setHttp3Preference } from "@/lib/http3Guard";
 
 const NO_STORE = { headers: { "Cache-Control": "no-store" } };
 
@@ -21,7 +23,7 @@ export async function GET() {
   return NextResponse.json(await cloudflareStatus(await getSiteSettings()), NO_STORE);
 }
 
-/** Actions: respect_headers · dev_mode {on} · edge_html {on} · early_hints {on} · tiered_cache {on} · polish {mode} · purge. */
+/** Actions: respect_headers · dev_mode {on} · edge_html {on} · early_hints {on} · tiered_cache {on} · http3 {on} · polish {mode} · purge. */
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!isAdmin(session)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -33,6 +35,11 @@ export async function POST(req: NextRequest) {
   else if (body.action === "edge_html") result = await cloudflareSetCacheRule(settings, !!body.on);
   else if (body.action === "early_hints") result = await cloudflareEarlyHints(settings, !!body.on);
   else if (body.action === "tiered_cache") result = await cloudflareTieredCache(settings, !!body.on);
+  else if (body.action === "http3") {
+    // The choice is remembered so the daily keep-off check (http3Guard.ts) does not undo it.
+    result = await cloudflareHttp3(settings, !!body.on);
+    if (result.ok) await setHttp3Preference(!!body.on);
+  }
   else if (body.action === "polish") {
     // Only the three values Cloudflare accepts; anything else is a 400 from
     // them and a confusing error here.

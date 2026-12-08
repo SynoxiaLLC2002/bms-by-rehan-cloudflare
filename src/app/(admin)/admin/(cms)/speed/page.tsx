@@ -56,6 +56,7 @@ interface CfStatus {
   tieredCache?: boolean;
   polish?: string;
   polishUnavailable?: string;
+  http3?: boolean;
 }
 
 interface HtStatus {
@@ -431,6 +432,7 @@ export default function SpeedPage() {
             : action === "edge_html" ? (on ? "Cloudflare is now caching this site's pages." : "Cloudflare is no longer caching pages.")
             : action === "early_hints" ? `Early Hints ${on ? "on" : "off"}.`
             : action === "tiered_cache" ? `Smart Tiered Cache ${on ? "on" : "off"}.`
+            : action === "http3" ? (on ? "HTTP/3 on. This site will leave it on." : "HTTP/3 off. This site will keep it off.")
             : action === "polish" ? `Polish ${mode && mode !== "off" ? `on (${mode})` : "off"}.`
             : "Cloudflare now respects the site's cache headers."
         );
@@ -971,14 +973,15 @@ export default function SpeedPage() {
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                     <p className="font-medium text-slate-700 mb-1">2 · API token</p>
                     <ol className="list-decimal ml-4 space-y-0.5">
-                      <li><a className="text-brand-600 underline" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Profile → API Tokens <ExternalLink size={10} className="inline" /></a> → <strong>Create Token</strong>.</li>
-                      <li>Top row <strong>Create Custom Token → Get started</strong> (not a template).</li>
-                      <li>Name it, e.g. <code>BMS Speed</code>.</li>
-                      <li><strong>Permissions</strong>, three rows (use <em>+ Add more</em> twice):<br /><code>Zone · Cache Purge · Purge</code><br /><code>Zone · Zone Settings · Edit</code><br /><code>Zone · Cache Rules · Edit</code><br /><span className="text-slate-400">The third is what &ldquo;Cache pages at the edge&rdquo; below needs; without it the rest still works.</span><div className="mt-1.5 rounded-md border border-brand-200 bg-brand-50 px-2 py-1.5 text-slate-600"><strong className="text-slate-800">Want to use Claude with this site, now or later?</strong> Add these two rows as well, in this same token (use <em>+ Add more</em> for each):<br /><code>Zone · Workers Routes · Edit</code><br /><code>Account · Workers Scripts · Edit</code><br />The second one adds an <strong>Account Resources</strong> box under the permissions: choose <code>Include · </code>your account. They are what the bridge under <strong>Connect Claude</strong> (in the sidebar) needs when your host blocks Claude.</div></li>
-                      <li><strong>Zone Resources</strong>: <code>Include · Specific zone · </code>this domain.</li>
-                      <li>Leave IP filtering and TTL empty → <strong>Continue to summary → Create Token</strong>.</li>
-                      <li>Copy the token — it is shown <strong>once</strong> — paste below, then <strong>Save</strong>. Need another permission later (the third row, or the two Claude rows)? No new token: on the same Cloudflare page press the token&apos;s <strong>⋯ → Edit</strong>, add the row, <strong>Continue to summary → Update token</strong>. The token itself does not change, so there is nothing to paste again.</li>
+                      <li><a className="text-brand-600 underline" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Profile → API credentials → API tokens <ExternalLink size={10} className="inline" /></a> → <strong>Create token</strong>.</li>
+                      <li><strong>Token name</strong>: e.g. <code>BMS Speed</code>.</li>
+                      <li><strong>Policies</strong> → top row <strong>Start from scratch</strong> → <strong>Start with a Zone policy</strong>.</li>
+                      <li>In the zone row choose <code>Include · Specific zone · </code>this domain.</li>
+                      <li>In <strong>Search for permission groups</strong> type each name and tick the box shown after it (<strong>Read</strong>, <strong>Edit</strong> or <strong>Purge</strong>):<br /><code>Zone · Read</code> (the status check reads the zone name)<br /><code>Zone Settings · Edit</code><br /><code>Cache Purge · Purge</code><br /><code>Cache Rules · Edit</code><br /><span className="text-slate-400">Cache Rules is what &ldquo;Cache pages at the edge&rdquo; below needs; without it the rest still works.</span><div className="mt-1.5 rounded-md border border-brand-200 bg-brand-50 px-2 py-1.5 text-slate-600"><strong className="text-slate-800">Want to use Claude with this site, now or later?</strong> In the same Zone policy also tick <code>Workers Routes · Edit</code>. Then <strong>+ Add new policy → Add new Account policy</strong>, leave it on <strong>All accounts</strong> (or pick your own account) and tick <code>Workers Scripts · Edit</code>. They are what the bridge under <strong>Connect Claude</strong> (in the sidebar) needs when your host blocks Claude.</div></li>
+                      <li>Leave <strong>Token expiration</strong> on <em>No expiration</em> and <strong>Client IP address filtering</strong> empty → <strong>Continue to summary → Create Token</strong>.</li>
+                      <li>Copy the token — it is shown <strong>once</strong> — paste below, then <strong>Save</strong>. Need another permission later (Cache Rules, or the two Claude ones)? No new token: on the same Cloudflare page press the token&apos;s <strong>⋯ → Edit</strong>, add the row, <strong>Continue to summary → Update token</strong>. The token itself does not change, so there is nothing to paste again.</li>
                     </ol>
+                    <video className="mt-2 w-full rounded-md border border-slate-200" src="/guides/cloudflare-api-token.mp4" controls playsInline preload="metadata" aria-label="Video: creating the Cloudflare API token, step by step" />
                   </div>
                 </div>
                 <div className="grid md:grid-cols-2 gap-x-6">
@@ -1090,6 +1093,15 @@ export default function SpeedPage() {
                       onToggle={() => cfAction("tiered_cache", !cf.tieredCache)}
                       what="Makes Cloudflare's datacentres ask each other for a page before asking your server."
                       why="Cloudflare has datacentres worldwide, and without this each one fetches every page from your server itself — so one popular page can be requested a hundred times over. With it they check a nearby datacentre first and your server usually answers once. On shared hosting this is the difference between a busy day and a slow site."
+                    />
+                    <EdgeFeature
+                      title="HTTP/3 (QUIC)"
+                      on={cf.http3}
+                      busy={busy}
+                      id="cf-http3"
+                      onToggle={() => cfAction("http3", !cf.http3)}
+                      what="A newer way for browsers to connect, over UDP instead of TCP. Cloudflare turns it on by default; BMS switches it off and checks once a day that it stays off (needs the token's Zone Settings · Edit)."
+                      why="Some routers, internet providers, VPNs, antivirus programs and office firewalls block or break UDP. For visitors behind them the site looks down: Chrome shows ERR_CONNECTION_RESET, ERR_QUIC_PROTOCOL_ERROR or “This site can’t be reached”, while the same page opens fine on phone data or another Wi-Fi. The site is not down; the browser tried HTTP/3 and that network cut the connection. With HTTP/3 off, browsers use HTTP/2 over TCP, which every network allows, and the speed difference is small. Turn it on only if you want HTTP/3 and none of your visitors see those errors; this site will then leave it on."
                     />
                     {cf.polishUnavailable ? (
                       <EdgeFeature

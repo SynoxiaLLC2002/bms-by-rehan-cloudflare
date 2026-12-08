@@ -17,6 +17,7 @@ import { siteTimeZone } from "@/lib/locale";
 import { revalidatePublicSite } from "@/lib/revalidateSite";
 import { purgeAll } from "@/lib/lscache";
 import { releaseRedirectFrom } from "@/lib/autoRedirect";
+import { keepHttp3Off } from "@/lib/http3Guard";
 
 /**
  * Makes scheduled posts appear on time.
@@ -170,6 +171,9 @@ export async function GET(req: NextRequest) {
     // Speed → Preload: one batch of the site-wide crawl per run.
     const crawl = await crawlBatch(settings).catch(() => null);
 
+    // Once a day: HTTP/3 stays off at Cloudflare unless the admin chose it (http3Guard.ts).
+    const http3 = await keepHttp3Off(settings, now).catch(() => "failed" as const);
+
     return NextResponse.json(
       {
         ok: true,
@@ -179,6 +183,7 @@ export async function GET(req: NextRequest) {
         refreshed: [...paths],
         cleaned: cleaned?.total ?? null,
         warmed: paths.size > 0 && settings.warm_after_publish !== "false" ? "queued" : null,
+        http3,
         crawl: crawl && !crawl.skipped ? { fetched: crawl.fetched, failed: crawl.failed.length, cursor: crawl.cursor, total: crawl.total } : crawl?.skipped ?? null,
       },
       { headers }

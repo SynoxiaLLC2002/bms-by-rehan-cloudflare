@@ -85,6 +85,27 @@ PART 3 — YOUR OWN DOMAIN
 
 3. Admin -> "Settings" -> "Site URL" -> https://example.com -> "Save".
 
+4. Turn HTTP/3 off (do this for every site, the day it goes live).
+
+   Why: Cloudflare switches on HTTP/3 (also called QUIC) for every new domain.
+   It connects over UDP, and some routers, internet providers, VPNs, antivirus
+   programs and office firewalls block or break UDP. People behind them see
+   ERR_CONNECTION_RESET, ERR_QUIC_PROTOCOL_ERROR or "This site can't be
+   reached", while the same page opens fine on phone data. The site is NOT
+   down; that visitor's network cut the HTTP/3 connection. With HTTP/3 off,
+   browsers use HTTP/2, which works on every network. The speed difference is
+   small.
+
+   The easy way: Admin -> "Speed" -> "Cloudflare". Paste the Zone ID and the
+   "BMS Speed" API token (the Speed page shows how, with a video) -> "Save".
+   BMS then switches HTTP/3 off by itself and checks once a day that it stays
+   off. The "HTTP/3 (QUIC)" switch on that page shows it as Off.
+
+   By hand (if you have no token yet): dash.cloudflare.com -> click the domain
+   -> "Speed" -> "Optimization" -> "Protocol Optimization" -> switch
+   "HTTP/3 (with QUIC)" off. Cloudflare can switch it back on later, which is
+   why the token way is better.
+
 
 PART 4 — UPDATES
 ----------------
@@ -102,6 +123,9 @@ IF SOMETHING GOES WRONG
                                         "powershell -ExecutionPolicy Bypass ..." line.
 - The link page says the address cannot be reached after "Allow"  ->  you opened the
   link on another device. Open it in Chrome on the same PC that runs the command.
+- Some people (or you, on one Wi-Fi) get ERR_CONNECTION_RESET or
+  ERR_QUIC_PROTOCOL_ERROR, but the site opens on phone data  ->  HTTP/3 is on.
+  See Part 3, step 4.
 - Anything else: run the same command again. It is safe — it skips what already
   exists and finishes what did not.
 

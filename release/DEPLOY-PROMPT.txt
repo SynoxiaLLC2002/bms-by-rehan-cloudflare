@@ -292,9 +292,12 @@ stopped being survivable-by-luck and became irrelevant.
 D1. Ask me for the Zone ID: dash.cloudflare.com → click the domain →
     Overview → scroll the right-hand column to API → copy Zone ID (32 chars).
 
-D2. Walk me through creating the API token: profile icon → My Profile →
-    API Tokens → Create Token → Create Custom Token → Get started.
-    Name: BMS Speed. Then FOUR permission rows (+ Add more three times):
+D2. Walk me through creating the API token: profile icon → Profile →
+    API credentials → API tokens → Create token. Token name: BMS Speed.
+    Under Policies pick the top row "Start from scratch" (Custom), not one
+    of the ready-made policies, then "Start with a Zone policy". In its zone
+    row choose Include · Specific zone · this domain. Then type each
+    permission into "Search for permission groups" and tick its box. FOUR:
 
       Zone · Zone           · Read
       Zone · Zone Settings  · Edit
@@ -305,15 +308,28 @@ D2. Walk me through creating the API token: profile icon → My Profile →
     status check calls GET /zones/<id> to read the zone name, and without it
     the panel reports the connection as broken even though caching works.
 
-    Zone Resources: Include · Specific zone · this domain.
-    Leave Client IP Filtering and TTL empty → Continue to summary →
-    Create Token → copy it NOW; Cloudflare shows it once. If I am editing an
+    (The admin Speed page has a short video of these steps.)
+    Leave Token expiration on "No expiration" and Client IP address
+    filtering empty → Continue to summary → Create token → copy it NOW; Cloudflare shows it once. If I am editing an
     existing token instead of making a new one, the value cannot be shown
     again and I have to use Roll to get a fresh one.
 
 D3. Admin → Speed → Cloudflare → paste Zone ID and API token → Save →
     Apply. The panel should say "Cloudflare is now caching this site's pages"
     and "Connected to <domain>".
+
+    Then check the "HTTP/3 (QUIC)" switch on the same panel says Off. BMS
+    switches it off by itself once the token is saved (the daily publish cron
+    checks it; it needs Zone Settings · Edit, which the token has). Tell me
+    why in one line: Cloudflare turns HTTP/3 on for every new domain; it runs
+    over UDP, and on networks that block or break UDP (some routers, ISPs,
+    VPNs, antivirus, office firewalls) visitors get ERR_CONNECTION_RESET or
+    ERR_QUIC_PROTOCOL_ERROR while the site is actually up. HTTP/2 does not
+    break that way. If there is no token yet, have me switch it off by hand:
+    the domain → Speed → Optimization → Protocol Optimization → HTTP/3
+    (with QUIC) → off. Check from the PC with:
+        curl -sI "https://<domain>/" | grep -i alt-svc
+    No `h3` in the answer means it is off (Cloudflare may take a minute).
 
 D4. YOU VERIFY IT, and you check the exclusions before you celebrate the
     speed. Getting the exclusions wrong is the one way this change can

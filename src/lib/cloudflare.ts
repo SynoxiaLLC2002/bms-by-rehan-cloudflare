@@ -36,6 +36,8 @@ export interface CloudflareStatus {
    * the screen shows the reason instead of a control that cannot work.
    */
   polishUnavailable?: string;
+  /** HTTP/3 (QUIC). undefined = the zone would not say. */
+  http3?: boolean;
 }
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -75,7 +77,7 @@ async function call<T>(settings: Record<string, string>, path: string, init: Req
 
 export async function cloudflareStatus(settings: Record<string, string>): Promise<CloudflareStatus> {
   if (!settings.cf_zone_id?.trim() || !settings.cf_api_token?.trim()) return { configured: false, ok: false };
-  const [zone, ttl, dev, edge, hints, tiered, polish] = await Promise.all([
+  const [zone, ttl, dev, edge, hints, tiered, polish, http3] = await Promise.all([
     call<{ name: string }>(settings, ""),
     call<{ value: number }>(settings, "/settings/browser_cache_ttl"),
     call<{ value: "on" | "off"; time_remaining?: number }>(settings, "/settings/development_mode"),
@@ -83,6 +85,7 @@ export async function cloudflareStatus(settings: Record<string, string>): Promis
     call<{ value: "on" | "off" }>(settings, "/settings/early_hints"),
     call<{ value: "on" | "off" }>(settings, TIERED_CACHE),
     call<{ value: string }>(settings, "/settings/polish"),
+    call<{ value: "on" | "off" }>(settings, "/settings/http3"),
   ]);
   if (!zone.ok) return { configured: true, ok: false, error: zone.error };
   return {
@@ -98,6 +101,7 @@ export async function cloudflareStatus(settings: Record<string, string>): Promis
     tieredCache: tiered.ok ? tiered.result.value === "on" : undefined,
     polish: polish.ok ? polish.result.value : undefined,
     polishUnavailable: polish.ok ? undefined : polish.error,
+    http3: http3.ok ? http3.result.value === "on" : undefined,
     error: !ttl.ok ? ttl.error : !dev.ok ? dev.error : undefined,
   };
 }
@@ -137,6 +141,26 @@ export async function cloudflareTieredCache(settings: Record<string, string>, on
  */
 export async function cloudflarePolish(settings: Record<string, string>, mode: "off" | "lossless" | "lossy"): Promise<{ ok: boolean; error?: string }> {
   const r = await call(settings, "/settings/polish", { method: "PATCH", body: JSON.stringify({ value: mode }) });
+  return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+
+/**
+ * HTTP/3 (QUIC).
+ *
+ * Cloudflare offers HTTP/3 to every browser (`alt-svc: h3`). It runs over
+ * UDP, and on networks whose router, ISP, VPN or antivirus drops or mangles
+ * UDP the page fails with ERR_QUIC_PROTOCOL_ERROR instead of loading, on
+ * every site behind the zone. HTTP/2 over TCP does not break that way, so
+ * BMS keeps HTTP/3 off (`keepHttp3Off` in http3Guard.ts) unless the admin
+ * turns it on in Speed. The cost is a small speed loss on good networks.
+ */
+export async function cloudflareHttp3State(settings: Record<string, string>): Promise<"on" | "off" | undefined> {
+  const r = await call<{ value: "on" | "off" }>(settings, "/settings/http3");
+  return r.ok ? r.result.value : undefined;
+}
+
+export async function cloudflareHttp3(settings: Record<string, string>, on: boolean): Promise<{ ok: boolean; error?: string }> {
+  const r = await call(settings, "/settings/http3", { method: "PATCH", body: JSON.stringify({ value: on ? "on" : "off" }) });
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 
