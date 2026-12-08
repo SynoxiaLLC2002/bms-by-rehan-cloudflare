@@ -38,6 +38,8 @@ export interface CloudflareStatus {
   polishUnavailable?: string;
   /** HTTP/3 (QUIC). undefined = the zone would not say. */
   http3?: boolean;
+  /** Encrypted Client Hello. undefined = the zone would not say. */
+  ech?: boolean;
 }
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -77,7 +79,7 @@ async function call<T>(settings: Record<string, string>, path: string, init: Req
 
 export async function cloudflareStatus(settings: Record<string, string>): Promise<CloudflareStatus> {
   if (!settings.cf_zone_id?.trim() || !settings.cf_api_token?.trim()) return { configured: false, ok: false };
-  const [zone, ttl, dev, edge, hints, tiered, polish, http3] = await Promise.all([
+  const [zone, ttl, dev, edge, hints, tiered, polish, http3, ech] = await Promise.all([
     call<{ name: string }>(settings, ""),
     call<{ value: number }>(settings, "/settings/browser_cache_ttl"),
     call<{ value: "on" | "off"; time_remaining?: number }>(settings, "/settings/development_mode"),
@@ -86,6 +88,7 @@ export async function cloudflareStatus(settings: Record<string, string>): Promis
     call<{ value: "on" | "off" }>(settings, TIERED_CACHE),
     call<{ value: string }>(settings, "/settings/polish"),
     call<{ value: "on" | "off" }>(settings, "/settings/http3"),
+    call<{ value: "on" | "off" }>(settings, "/settings/ech"),
   ]);
   if (!zone.ok) return { configured: true, ok: false, error: zone.error };
   return {
@@ -102,6 +105,7 @@ export async function cloudflareStatus(settings: Record<string, string>): Promis
     polish: polish.ok ? polish.result.value : undefined,
     polishUnavailable: polish.ok ? undefined : polish.error,
     http3: http3.ok ? http3.result.value === "on" : undefined,
+    ech: ech.ok ? ech.result.value === "on" : undefined,
     error: !ttl.ok ? ttl.error : !dev.ok ? dev.error : undefined,
   };
 }
@@ -161,6 +165,27 @@ export async function cloudflareHttp3State(settings: Record<string, string>): Pr
 
 export async function cloudflareHttp3(settings: Record<string, string>, on: boolean): Promise<{ ok: boolean; error?: string }> {
   const r = await call(settings, "/settings/http3", { method: "PATCH", body: JSON.stringify({ value: on ? "on" : "off" }) });
+  return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+
+/**
+ * Encrypted Client Hello (ECH).
+ *
+ * Cloudflare publishes an ECH key in the zone's DNS (HTTPS record) and Chrome
+ * then hides the real site name inside the TLS handshake, sending
+ * "cloudflare-ech.com" outside. Some ISPs and firewalls reset those
+ * connections, so Chrome shows ERR_CONNECTION_RESET while curl and older
+ * browsers (no ECH) load the site fine. Seen 2026-12-08 on a BMS site after
+ * HTTP/3 was already off. Kept off by http3Guard.ts like HTTP/3. Cloudflare's
+ * dashboard has no switch for it on most plans; only the API does.
+ */
+export async function cloudflareEchState(settings: Record<string, string>): Promise<"on" | "off" | undefined> {
+  const r = await call<{ value: "on" | "off" }>(settings, "/settings/ech");
+  return r.ok ? r.result.value : undefined;
+}
+
+export async function cloudflareEch(settings: Record<string, string>, on: boolean): Promise<{ ok: boolean; error?: string }> {
+  const r = await call(settings, "/settings/ech", { method: "PATCH", body: JSON.stringify({ value: on ? "on" : "off" }) });
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 

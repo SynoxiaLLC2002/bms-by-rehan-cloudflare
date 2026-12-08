@@ -330,6 +330,12 @@ D3. Admin → Speed → Cloudflare → paste Zone ID and API token → Save →
     (with QUIC) → off. Check from the PC with:
         curl -sI "https://<domain>/" | grep -i alt-svc
     No `h3` in the answer means it is off (Cloudflare may take a minute).
+    Do the same for the "Encrypted Client Hello (ECH)" switch: it must say
+    Off. With ECH on, some ISPs reset Chrome's handshake (ERR_CONNECTION_RESET
+    in Chrome only, curl fine, works with a VPN). Cloudflare has no dashboard
+    switch for ECH; only this panel (the API) turns it off. Check:
+        curl -s -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=<domain>&type=HTTPS"
+    No `ech=` in the answer means it is off (DNS caches for a few minutes).
 
 D4. YOU VERIFY IT, and you check the exclusions before you celebrate the
     speed. Getting the exclusions wrong is the one way this change can

@@ -57,6 +57,7 @@ interface CfStatus {
   polish?: string;
   polishUnavailable?: string;
   http3?: boolean;
+  ech?: boolean;
 }
 
 interface HtStatus {
@@ -433,6 +434,7 @@ export default function SpeedPage() {
             : action === "early_hints" ? `Early Hints ${on ? "on" : "off"}.`
             : action === "tiered_cache" ? `Smart Tiered Cache ${on ? "on" : "off"}.`
             : action === "http3" ? (on ? "HTTP/3 on. This site will leave it on." : "HTTP/3 off. This site will keep it off.")
+            : action === "ech" ? (on ? "ECH on. This site will leave it on." : "ECH off. This site will keep it off.")
             : action === "polish" ? `Polish ${mode && mode !== "off" ? `on (${mode})` : "off"}.`
             : "Cloudflare now respects the site's cache headers."
         );
@@ -1102,6 +1104,15 @@ export default function SpeedPage() {
                       onToggle={() => cfAction("http3", !cf.http3)}
                       what="A newer way for browsers to connect, over UDP instead of TCP. Cloudflare turns it on by default; BMS switches it off and checks once a day that it stays off (needs the token's Zone Settings · Edit)."
                       why="Some routers, internet providers, VPNs, antivirus programs and office firewalls block or break UDP. For visitors behind them the site looks down: Chrome shows ERR_CONNECTION_RESET, ERR_QUIC_PROTOCOL_ERROR or “This site can’t be reached”, while the same page opens fine on phone data or another Wi-Fi. The site is not down; the browser tried HTTP/3 and that network cut the connection. With HTTP/3 off, browsers use HTTP/2 over TCP, which every network allows, and the speed difference is small. Turn it on only if you want HTTP/3 and none of your visitors see those errors; this site will then leave it on."
+                    />
+                    <EdgeFeature
+                      title="Encrypted Client Hello (ECH)"
+                      on={cf.ech}
+                      busy={busy}
+                      id="cf-ech"
+                      onToggle={() => cfAction("ech", !cf.ech)}
+                      what="Hides the site's name inside the secure connection. Cloudflare turns it on by default and has no switch for it in its dashboard; BMS switches it off and checks once a day that it stays off (needs the token's Zone Settings · Edit)."
+                      why="With ECH, Chrome connects with the name “cloudflare-ech.com” instead of your domain, and some internet providers and firewalls reset those connections. Visitors then get ERR_CONNECTION_RESET in Chrome even with HTTP/3 off, while the same site opens in other browsers or on another network. Turning it off loses only a small privacy extra; the connection is still fully encrypted."
                     />
                     {cf.polishUnavailable ? (
                       <EdgeFeature
